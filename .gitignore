@@ -1,0 +1,17 @@
+# 本机运行状态 —— 含个人路径、日志、迁移备份，不要提交
+config.json
+watch-state.json
+watch.log
+*.log
+
+# 一次性迁移备份目录
+_迁移备份_*/
+
+# 发布产物
+dist/
+*.zip
+
+# 系统垃圾
+Thumbs.db
+desktop.ini
+.DS_Store
