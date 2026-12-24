@@ -11,7 +11,11 @@
     安装自启动，并立即启动一次监听。
 
 .PARAMETER Uninstall
-    移除自启动，并结束正在运行的监听进程。
+    移除自启动，并结束正在运行的监听进程（保留工具文件夹，适合菜单里临时关闭自启）。
+
+.PARAMETER UninstallAll
+    彻底卸载：移除自启动、结束监听进程，并在进程退出后删除整个工具文件夹。
+    已经备份的照片和备份目录里的台账不受影响。
 
 .PARAMETER Status
     只看当前状态，不做任何修改。
@@ -26,6 +30,7 @@
 param(
     [switch]$Install,
     [switch]$Uninstall,
+    [switch]$UninstallAll,
     [switch]$Status
 )
 
@@ -110,12 +115,12 @@ function Show-State {
     Write-Host ''
 }
 
-if ($Status -or (-not $Install -and -not $Uninstall)) {
+if ($Status -or (-not $Install -and -not $Uninstall -and -not $UninstallAll)) {
     Show-State
     exit 0
 }
 
-if ($Uninstall) {
+if ($Uninstall -or $UninstallAll) {
     if (Get-RunValue) {
         Remove-ItemProperty -Path $RunKey -Name $ValueName -ErrorAction SilentlyContinue
         Write-Host '  已移除自启动项' -ForegroundColor Green
@@ -130,8 +135,75 @@ if ($Uninstall) {
     } else {
         Write-Host '  没有正在运行的监听进程' -ForegroundColor Yellow
     }
-    Write-Host ''
-    Write-Host '  注意：已经备份过的照片不受影响，台账还在，随时可以重新装回来。' -ForegroundColor DarkGray
+
+    if ($UninstallAll) {
+        # 当前脚本正位于工具文件夹内，不能直接删自身所在目录。
+        # 启动独立的隐藏 PowerShell，等本进程退出、句柄释放后再删整个目录。
+        # 结果写到 %TEMP%\camera_backup_uninstall_result.txt，由 bat 读取并显示。
+        $rootEsc = $ScriptDir -replace "'", "''"
+        $resultFile = Join-Path $env:TEMP 'camera_backup_uninstall_result.txt'
+        $resultEsc = $resultFile -replace "'", "''"
+        $cleaner = Join-Path $env:TEMP ('camera_backup_remove_' + [guid]::NewGuid().ToString('N') + '.ps1')
+        @"
+Set-Location C:\
+`$target = '$rootEsc'
+`$result = '$resultEsc'
+`$ok = `$false
+`$errMsg = ''
+for (`$i = 0; `$i -lt 40; `$i++) {
+    Start-Sleep -Milliseconds 500
+    try {
+        Get-ChildItem -LiteralPath `$target -Force -ErrorAction Stop | Remove-Item -Recurse -Force -ErrorAction Stop
+    } catch {
+        `$errMsg = `$_.Exception.Message
+    }
+    try {
+        Remove-Item -LiteralPath `$target -Force -ErrorAction Stop
+        `$ok = `$true
+        break
+    } catch {
+        `$errMsg = `$_.Exception.Message
+    }
+}
+if (-not `$ok) {
+    cmd /c rd /s /q "`$target" 2>`$null
+    if (-not (Test-Path -LiteralPath `$target)) { `$ok = `$true }
+}
+if (`$ok) {
+    "OK: 已删除整个工具文件夹 `$target" | Set-Content -LiteralPath `$result -Encoding UTF8
+} else {
+    `$empty = (Test-Path -LiteralPath `$target) -and ((@(Get-ChildItem -LiteralPath `$target -Force -ErrorAction SilentlyContinue)).Count -eq 0)
+    if (`$empty) {
+        "内容已清空，但空文件夹仍被占用：`$target`n请关闭打开该文件夹的资源管理器窗口后，手动删除这个空文件夹即可。" | Set-Content -LiteralPath `$result -Encoding UTF8
+    } else {
+        "失败: 无法删除 `$target`n原因: `$errMsg`n请先关闭所有打开着该文件夹的窗口（资源管理器 / 播放器），然后重新运行「卸载自动备份.bat」，或手动删除该文件夹。" | Set-Content -LiteralPath `$result -Encoding UTF8
+    }
+}
+try { Remove-Item -LiteralPath `$MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue } catch {}
+"@ | Set-Content -LiteralPath $cleaner -Encoding UTF8
+        $psExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        if (-not (Test-Path -LiteralPath $psExe)) { $psExe = 'powershell.exe' }
+        Start-Process -FilePath $psExe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',$cleaner) | Out-Null
+        Write-Host ''
+        Write-Host '  正在删除整个工具文件夹（最多等 25 秒）...' -ForegroundColor Green
+        $w = 0
+        while ($w -lt 50 -and -not (Test-Path -LiteralPath $resultFile)) {
+            Start-Sleep -Milliseconds 500
+            $w++
+        }
+        if (Test-Path -LiteralPath $resultFile) {
+            Get-Content -LiteralPath $resultFile -Encoding UTF8 | ForEach-Object { Write-Host ('  ' + $_) -ForegroundColor Green }
+            Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
+        } else {
+            Write-Host '  清理尚未返回。请关闭本窗口后查看文件夹是否已删除。' -ForegroundColor Yellow
+        }
+        Write-Host ''
+        [Console]::In.ReadLine() | Out-Null
+        exit 0
+    } else {
+        Write-Host ''
+        Write-Host '  注意：只关掉了自启动和监听，工具文件夹还在。已经备份的照片不受影响。' -ForegroundColor DarkGray
+    }
     Write-Host ''
     exit 0
 }

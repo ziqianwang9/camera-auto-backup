@@ -125,8 +125,10 @@ $readme = @'
       这个文件别删。
 
 五、卸载
-   双击「卸载自动备份.bat」—— 只移除开机启动项并停掉监听，
-   已经备份的照片一张不动。
+   双击「卸载自动备份.bat」，确认输入 Y —— 一键彻底卸载：
+   移除开机启动项、停掉监听进程、删除整个工具文件夹。
+   已经备份的照片、视频和台账（_导入台账.csv）一张不动。
+   只想临时关掉自启不删程序：启动.bat -> 菜单 [5]。
 '@
 [System.IO.File]::WriteAllText((Join-Path $Target '先看这里.txt'), $readme, $enc)
 Write-Host '  已生成「先看这里.txt」' -ForegroundColor Green
