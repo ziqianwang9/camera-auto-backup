@@ -84,7 +84,7 @@ $form.Text = '相机自动备份'
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox = $false
-$form.ClientSize = New-Object System.Drawing.Size(600, 560)
+$form.ClientSize = New-Object System.Drawing.Size(600, 600)
 $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
 $form.BackColor = [System.Drawing.Color]::FromArgb(248, 249, 251)
 $form.ShowInTaskbar = $true
@@ -144,35 +144,39 @@ function Refresh-Status { $txtStatus.Lines = @(Get-StatusLines) }
 Refresh-Status
 
 # ---------- 操作 ----------
-$g2 = New-Group '操作' 16 238 568 132
-$btnSettings = New-Button '打开设置（备份目录 / 两个监测开关 / WiFi 选项）' 14 28 540 42 $true
-$btnStatus   = New-Button '查看最近日志' 14 82 262 36
-$btnMaint    = New-Button '维护（磁盘占用 / 压缩台账 / 清日志）' 292 82 262 36
-$g2.Controls.Add($btnSettings); $g2.Controls.Add($btnStatus); $g2.Controls.Add($btnMaint)
+$g2 = New-Group '操作' 16 238 568 182
+$btnSettings = New-Button '打开设置（备份目录 / 两个监测开关 / WiFi 选项）' 14 28 540 40 $true
+$btnStatus   = New-Button '查看最近日志' 14 80 262 34
+$btnDisk     = New-Button '磁盘占用盘点' 292 80 262 34
+$btnCompact  = New-Button '压缩台账（去重）' 14 124 262 34
+$btnClearLog = New-Button '清空监听日志' 292 124 262 34
+$g2.Controls.Add($btnSettings); $g2.Controls.Add($btnStatus); $g2.Controls.Add($btnDisk)
+$g2.Controls.Add($btnCompact); $g2.Controls.Add($btnClearLog)
 $form.Controls.Add($g2)
 
 # ---------- 输出 ----------
-$g3 = New-Group '运行结果' 16 380 568 134
+$g3 = New-Group '运行结果' 16 430 568 132
 $txtOut = New-Object System.Windows.Forms.TextBox
-$txtOut.Location = New-Object System.Drawing.Point(12, 26); $txtOut.Size = New-Object System.Drawing.Size(544, 96)
+$txtOut.Location = New-Object System.Drawing.Point(12, 26); $txtOut.Size = New-Object System.Drawing.Size(544, 94)
 $txtOut.Multiline = $true; $txtOut.ReadOnly = $true; $txtOut.ScrollBars = 'Vertical'
 $txtOut.BackColor = [System.Drawing.Color]::White; $txtOut.Font = $fontMono
 $g3.Controls.Add($txtOut)
 $form.Controls.Add($g3)
 
 # 底部
-$btnRefresh = New-Button '刷新状态' 16 526 100 30
-$btnClose   = New-Button '关闭' 496 526 88 30
+$btnRefresh = New-Button '刷新状态' 16 572 100 26
+$btnClose   = New-Button '关闭' 496 572 88 26
 $form.Controls.Add($btnRefresh); $form.Controls.Add($btnClose)
 $btnClose.Add_Click({ $form.Close() })
 $btnRefresh.Add_Click({ Refresh-Status })
 
+# 所有操作都直接执行、结果写进「运行结果」框，绝不弹模态对话框（弹窗易被遮挡看起来像卡死）
 $btnSettings.Add_Click({
     if (Test-Path -LiteralPath $SettingsUi) {
         & $PsExe -NoProfile -ExecutionPolicy Bypass -File $SettingsUi
         Refresh-Status
     } else {
-        [System.Windows.Forms.MessageBox]::Show('缺少 设置.ps1', '出错', 'OK', 'Error')
+        $txtOut.Text = '缺少 设置.ps1'
     }
 })
 
@@ -186,7 +190,7 @@ $btnStatus.Add_Click({
     $txtOut.Lines = $lines
 })
 
-$btnMaint.Add_Click({
+$btnDisk.Add_Click({
     $o = Read-CfgRaw
     $lines = @('=== 磁盘占用盘点 ===', '工具目录：')
     foreach ($f in @('watch.log', 'watch-state.json', 'config.json', 'wifi.log')) {
@@ -201,25 +205,25 @@ $btnMaint.Add_Click({
         }
     }
     $txtOut.Lines = $lines
-    $choice = [System.Windows.Forms.MessageBox]::Show(
-        '压缩台账 = 去掉重复行（安全）；清空日志 = 删除 watch.log。' + [Environment]::NewLine +
-        '「是」压缩台账，「否」清空日志，「取消」不做。',
-        '维护', 'YesNoCancel', 'Question')
-    if ($choice -eq 'Yes') {
-        if (Test-Path -LiteralPath $ImportPath) {
-            $out = & $PsExe -NoProfile -ExecutionPolicy Bypass -File $ImportPath -CompactLedger 2>&1
-            $txtOut.AppendText([Environment]::NewLine + '=== 压缩台账 ===' + [Environment]::NewLine + ($out -join [Environment]::NewLine))
-        }
-        Refresh-Status
-    } elseif ($choice -eq 'No') {
-        $n = 0
-        foreach ($f in @('watch.log', 'watch.log.1', 'watch.log.2', 'watch.log.3')) {
-            $p = Join-Path $ScriptDir $f
-            if (Test-Path -LiteralPath $p) { try { [System.IO.File]::Delete($p); $n++ } catch { } }
-        }
-        $txtOut.AppendText([Environment]::NewLine + ('已清空 ' + $n + ' 个监听日志文件。'))
-        Refresh-Status
+})
+
+$btnCompact.Add_Click({
+    if (-not (Test-Path -LiteralPath $ImportPath)) { $txtOut.Text = '缺少 import-camera.ps1'; return }
+    $txtOut.Text = '正在压缩台账...'
+    $txtOut.Refresh()
+    $out = & $PsExe -NoProfile -ExecutionPolicy Bypass -File $ImportPath -CompactLedger 2>&1
+    $txtOut.Lines = @('=== 压缩台账（去重，安全）===') + @($out | ForEach-Object { $_.ToString() })
+    Refresh-Status
+})
+
+$btnClearLog.Add_Click({
+    $n = 0
+    foreach ($f in @('watch.log', 'watch.log.1', 'watch.log.2', 'watch.log.3')) {
+        $p = Join-Path $ScriptDir $f
+        if (Test-Path -LiteralPath $p) { try { [System.IO.File]::Delete($p); $n++ } catch { } }
     }
+    $txtOut.Text = ('已清空 ' + $n + ' 个监听日志文件（watch.log）。' + [Environment]::NewLine + '提示：清空日志不影响已备份照片和台账。')
+    Refresh-Status
 })
 
 [void]$form.ShowDialog()
