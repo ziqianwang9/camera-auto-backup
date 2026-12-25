@@ -58,6 +58,12 @@ $RunKey      = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $ValueName   = 'CameraAutoBackupWifi'
 $MutexName   = 'Local\CameraAutoBackupWifi'
 
+# 监听进程内的运行态（仅常驻模式使用，-Once 不影响）
+$script:LastCamUrl = ''
+$script:LastScanAt = [datetime]::MinValue
+$script:CamOnline  = $false
+$script:LastDriveWarnAt = [datetime]::MinValue
+
 # ---------------------------------------------------------------- 日志与气泡
 function Write-Log([string]$msg) {
     $line = '{0}  {1}' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $msg
@@ -244,9 +250,9 @@ function Invoke-HttpText([string]$url, [string]$method = 'GET', [string]$body = 
 
 # 在局域网 /24 网段并发扫 HTTP 端口，找插件服务（用 /api/config 里的 http_port 字段确认身份）
 function Find-CameraUrl {
-    param([string]$OverrideUrl, [string]$ConfiguredUrl, [int]$Port)
+    param([string]$OverrideUrl, [string]$HintUrl, [string]$ConfiguredUrl, [int]$Port)
     $cands = New-Object System.Collections.ArrayList
-    foreach ($u in @($OverrideUrl, $ConfiguredUrl)) {
+    foreach ($u in @($OverrideUrl, $HintUrl, $ConfiguredUrl)) {
         if ($u -and $u.Trim()) { [void]$cands.Add($u.Trim().TrimEnd('/')) }
     }
     foreach ($u in $cands) {
@@ -255,6 +261,11 @@ function Find-CameraUrl {
             if ($t -match '"http_port"') { return $u }
         } catch { }
     }
+
+    # 整段扫描（/24 并发 254 个请求）比较吵：相机离线时最多每 60 秒扫一次，
+    # 其余轮次只用上面几个已知地址快速探活，避免每轮轮询都在局域网里广播。
+    if (((Get-Date) - $script:LastScanAt).TotalSeconds -lt 60) { return '' }
+    $script:LastScanAt = Get-Date
 
     $subnets = New-Object System.Collections.ArrayList
     try {
@@ -320,7 +331,15 @@ function Get-AllCameraMedia([string]$baseUrl) {
     $pageSize = 50
     for ($page = 0; $page -lt 400; $page++) {
         $u = '{0}/api/media?type=all&limit={1}&offset={2}&rescan=0' -f $baseUrl, $pageSize, $offset
-        $t = Invoke-HttpText $u 'GET' $null 20000
+        # 弱信号 WiFi 偶尔会卡一下：单页失败重试最多 3 次，避免整轮白跑
+        $t = $null
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try { $t = Invoke-HttpText $u 'GET' $null 20000; break }
+            catch {
+                if ($attempt -ge 3) { throw }
+                Start-Sleep -Milliseconds 1500
+            }
+        }
         $j = $t | ConvertFrom-Json
         $items = @($j.items)
         $all += $items
@@ -392,13 +411,25 @@ function Invoke-PullOnce([string]$tagOverride) {
     $destQ = ''
     try { $destQ = (Split-Path -Qualifier $c.Root).TrimEnd(':') } catch { }
     if ($destQ -and -not (Get-PSDrive -Name $destQ -ErrorAction SilentlyContinue)) {
-        Write-Log ("备份盘 {0}: 当前不在，跳过本次 WiFi 拉取" -f $destQ)
+        # 移动硬盘没插时每轮都会走到这里：最多每 10 分钟记一次日志，避免刷屏
+        if (((Get-Date) - $script:LastDriveWarnAt).TotalSeconds -ge 600) {
+            Write-Log ("备份盘 {0}: 当前不在，跳过本次 WiFi 拉取（插上后自动恢复）" -f $destQ)
+            $script:LastDriveWarnAt = Get-Date
+        }
         return $null
     }
 
     $port = [int]$c.Wifi.port
-    $url = Find-CameraUrl -OverrideUrl $(if ($CameraUrl) { $CameraUrl } else { '' }) -ConfiguredUrl $c.Wifi.camera_url -Port $port
-    if (-not $url) { return $null }   # 相机不在线，常态静默
+    $url = Find-CameraUrl -OverrideUrl $(if ($CameraUrl) { $CameraUrl } else { '' }) -HintUrl $script:LastCamUrl -ConfiguredUrl $c.Wifi.camera_url -Port $port
+    if (-not $url) {
+        if ($script:CamOnline) { Write-Log '相机已离线（已断开 WiFi 或休眠），继续等待重新连接…' }
+        $script:CamOnline = $false
+        return $null   # 相机不在线，常态静默
+    }
+    $isNewConn = (-not $script:CamOnline)
+    if ($isNewConn) { Write-Log ("检测到相机已连接：{0}" -f $url) }
+    $script:CamOnline = $true
+    $script:LastCamUrl = $url
 
     try {
         $media = @(Get-AllCameraMedia $url)
@@ -472,6 +503,8 @@ function Invoke-PullOnce([string]$tagOverride) {
         } finally {
             try { if (Test-Path -LiteralPath $stageBase) { Remove-Item -LiteralPath $stageBase -Recurse -Force -ErrorAction SilentlyContinue } } catch { }
         }
+    } elseif ($isNewConn) {
+        Write-Log ("相机在线，卡上 {0} 个文件均已备份，等待新拍摄…" -f $media.Count)
     }
     return $okCount
 }

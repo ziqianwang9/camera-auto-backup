@@ -1,4 +1,4 @@
-﻿' Camera auto backup - WiFi pull watcher hidden launcher
+' Camera auto backup - WiFi pull watcher hidden launcher
 ' Starts wifi-import.ps1 without showing a console window.
 ' Self-locating: works no matter where the tool folder is moved to.
 Option Explicit
