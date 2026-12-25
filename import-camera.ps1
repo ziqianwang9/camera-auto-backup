@@ -779,6 +779,39 @@ if ($newTimes.Count -gt 0) {
 Write-Ok ("已导入过：{0} 个" -f $knownCount)
 Write-Ok ("待导入新文件：{0} 个 / {1}" -f $newFiles.Count, (Format-Size $newBytes))
 
+# --- 备份滤镜日志（Nolan 插件「滤镜记录」：SD 卡 ZVP\filter_log.csv，记录 文件名→滤镜名）
+# 合并追加到备份根目录 _滤镜日志.csv（去重），卡格式化后滤镜映射也不丢；水印工具会按文件名读它显示滤镜名。
+if (-not $DryRun) {
+    $flogSrc = Join-Path $source 'ZVP\filter_log.csv'
+    if (Test-Path -LiteralPath $flogSrc) {
+        try {
+            $flogDst = Join-Path $DestinationRoot '_滤镜日志.csv'
+            $srcLines = @(Get-Content -LiteralPath $flogSrc -Encoding UTF8 -ErrorAction Stop | Where-Object { $_.Trim() -ne '' })
+            if ($srcLines.Count -ge 2) {
+                $existing = @{}
+                if (Test-Path -LiteralPath $flogDst) {
+                    foreach ($l in @(Get-Content -LiteralPath $flogDst -Encoding UTF8)) {
+                        if ($l -and $l.Trim() -ne '') { $existing[$l.Trim()] = $true }
+                    }
+                } else {
+                    $srcLines[0] | Out-File -LiteralPath $flogDst -Encoding UTF8
+                }
+                $flogAdded = 0
+                foreach ($r in $srcLines[1..($srcLines.Count - 1)]) {
+                    $key = $r.Trim()
+                    if ($existing.ContainsKey($key)) { continue }
+                    $r | Out-File -LiteralPath $flogDst -Encoding UTF8 -Append
+                    $existing[$key] = $true
+                    $flogAdded++
+                }
+                if ($flogAdded -gt 0) { Write-Ok ("滤镜日志：新增 {0} 条 -> _滤镜日志.csv" -f $flogAdded) }
+            }
+        } catch {
+            Write-Warn2 ("滤镜日志合并失败（不影响照片导入）：" + $_.Exception.Message)
+        }
+    }
+}
+
 if ($newFiles.Count -eq 0) {
     Write-Host ''
     Write-Host '  ==================================================' -ForegroundColor Green

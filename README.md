@@ -81,7 +81,7 @@ Windows 桌面小工具，5 个 PowerShell 脚本，不用装任何东西，不�
 | 文件 | 作用 |
 |---|---|
 | `启动.bat` | 总入口。没配过走向导，配过给菜单 |
-| `import-camera.ps1` | 导入引擎，干活的那个 |
+| `import-camera.ps1` | 导入引擎，干活的那个；每次导入会顺手合并卡上 `ZVP/filter_log.csv`（Nolan 插件滤镜记录）到备份根 `_滤镜日志.csv`，供照片水印显示滤镜名 |
 | `watch-camera.ps1` | 后台监听，轮询磁盘，发现卡就调导入 |
 | `setup-autostart.ps1` | 写/删 `HKCU\...\Run` 启动项，拉起监听 |
 | `menu.ps1` | 交互菜单 |
