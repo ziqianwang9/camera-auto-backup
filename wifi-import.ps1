@@ -542,15 +542,33 @@ try {
 try {
     Write-Log ("WiFi 监听启动  轮询间隔={0}s（常驻后台，自动发现开启共享的相机）" -f (Get-WifiCfg).Wifi.poll_seconds)
     $lastBeat = Get-Date
+    $wasEnabled = $true
     while ($true) {
         try {
             $cur = Get-WifiCfg
             $secs = [int]$cur.Wifi.poll_seconds
             if ($secs -lt 10) { $secs = 10 }
-            $null = Invoke-PullOnce
-            if (((Get-Date) - $lastBeat).TotalMinutes -ge 30) {
-                Write-Log '心跳  WiFi 监听存活中'
-                $lastBeat = Get-Date
+            if (-not [bool]$cur.Wifi.enabled) {
+                # config.json 的 wifi.enabled 是 WiFi 监测总开关：关掉就待命、不拉文件，
+                # 改回 true 自动恢复，无需重启进程（手动 -Once 不受此开关影响）。
+                if ($wasEnabled) {
+                    Write-Log 'WiFi 监测开关已关闭（config.json 中 wifi.enabled=false），暂停自动拉取；改回 true 自动恢复'
+                    $wasEnabled = $false
+                }
+                if (((Get-Date) - $lastBeat).TotalMinutes -ge 30) {
+                    Write-Log '心跳  WiFi 监听存活中（开关关闭，待命中）'
+                    $lastBeat = Get-Date
+                }
+            } else {
+                if (-not $wasEnabled) {
+                    Write-Log 'WiFi 监测开关已打开（config.json 中 wifi.enabled=true），恢复自动拉取'
+                    $wasEnabled = $true
+                }
+                $null = Invoke-PullOnce
+                if (((Get-Date) - $lastBeat).TotalMinutes -ge 30) {
+                    Write-Log '心跳  WiFi 监听存活中'
+                    $lastBeat = Get-Date
+                }
             }
         } catch {
             Write-Log ("监听轮询异常（已忽略，继续运行）：" + $_.Exception.Message)

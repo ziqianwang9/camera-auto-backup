@@ -39,10 +39,13 @@ Windows 桌面小工具，5 个 PowerShell 脚本，不用装任何东西，不�
   [5] 关闭开机自启（并停止监听）
   [6] 维护（磁盘占用 / 压缩台账 / 清日志）
   [7] WiFi 无线备份（相机同一 WiFi 拉照片）
+  [8] 图形化设置（窗口里改备份目录、两个监测开关、WiFi 选项）
   [0] 退出
 ```
 
-也可以直接双击 `相机卡导入.bat` 走完整向导，或 `安装自动备份.bat` 只装自启动。
+也可以直接双击 `设置.bat` 打开**图形化设置窗口**（改备份目录、插卡监测 / WiFi 监测总开关、拉取范围、轮询间隔、相机地址，保存即生效并同步开机自启）；或双击 `相机卡导入.bat` 走完整向导，`安装自动备份.bat` 只装自启动。
+
+**两个监测是独立的**：插卡监测（`watch-camera.ps1` / 自启 `CameraAutoBackup` / 日志 `watch.log`）与 WiFi 监测（`wifi-import.ps1` / 自启 `CameraAutoBackupWifi` / 日志 `wifi.log` / 配置开关 `config.json → wifi.enabled`）各跑各的，只共用 `config.json`、`_导入台账.csv` 和导入引擎，所以两条路导的照片不会重复。不要 WiFi 监测的话，在图形设置里把「WiFi 自动监测」取消勾选即可（或在 `config.json` 里设 `wifi.enabled=false`），拍照时插卡备份照常工作。
 
 ## 目录结构
 

@@ -328,6 +328,7 @@ function Show-Menu {
     Write-Host '  [5] 关闭开机自启（并停止监听）'
     Write-Host '  [6] 维护（磁盘占用 / 压缩台账 / 清日志）'
     Write-Host '  [7] WiFi 无线备份（相机连同一 WiFi 拉照片）'
+    Write-Host '  [8] 图形化设置（窗口里改备份目录、两个监测开关、WiFi 选项）'
     Write-Host '  [0] 退出'
     Write-Host ''
 }
@@ -469,6 +470,15 @@ while ($true) {
         }
         '6' { Invoke-Maintenance; $null = Read-Line '  按回车返回菜单' '' }
         '7' { Invoke-WifiMenu }
+        '8' {
+            $ui = Join-Path $ScriptDir '设置.ps1'
+            if (Test-Path -LiteralPath $ui) {
+                & powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $ui
+            } else {
+                Write-Host '  缺少 设置.ps1' -ForegroundColor Red
+                $null = Read-Line '  按回车返回菜单' ''
+            }
+        }
         '0' { exit 0 }
         default { }
     }

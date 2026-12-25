@@ -34,6 +34,8 @@ $Files = @(
     'menu.ps1'
     'setup-autostart.ps1'
     'wifi-import.ps1'
+    '设置.ps1'
+    '设置.bat'
     '启动.bat'
     '启动监听.vbs'
     '启动WiFi监听.vbs'
