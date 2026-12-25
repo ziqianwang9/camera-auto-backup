@@ -33,12 +33,15 @@ $Files = @(
     'watch-camera.ps1'
     'menu.ps1'
     'setup-autostart.ps1'
+    'wifi-import.ps1'
     '启动.bat'
     '启动监听.vbs'
+    '启动WiFi监听.vbs'
     '安装自动备份.bat'
     '卸载自动备份.bat'
     '重置为全新状态.bat'
     '相机卡导入.bat'
+    'WiFi 拉取一次.bat'
     '使用说明.md'
 )
 

@@ -327,8 +327,96 @@ function Show-Menu {
     Write-Host '  [4] 开启开机自启（并立即启动监听）'
     Write-Host '  [5] 关闭开机自启（并停止监听）'
     Write-Host '  [6] 维护（磁盘占用 / 压缩台账 / 清日志）'
+    Write-Host '  [7] WiFi 无线备份（相机连同一 WiFi 拉照片）'
     Write-Host '  [0] 退出'
     Write-Host ''
+}
+
+# ---------------------------------------------------------------- WiFi 无线备份
+$WifiScript = Join-Path $ScriptDir 'wifi-import.ps1'
+
+function Read-WifiRaw {
+    $o = $null
+    try { $o = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+    $w = [ordered]@{ enabled = $false; camera_url = ''; port = 8080; poll_seconds = 30; include_arw = $true; include_mp4 = $true; event_name = '' }
+    if ($o -and $o.PSObject.Properties['wifi'] -and $o.wifi) {
+        foreach ($k in @($w.Keys)) { if ($o.wifi.PSObject.Properties[$k] -and $null -ne $o.wifi.$k) { $w[$k] = $o.wifi.$k } }
+    }
+    return $w
+}
+
+function Save-WifiRaw($w) {
+    $o = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $o.PSObject.Properties['wifi'] -or -not $o.wifi) {
+        $o | Add-Member -NotePropertyName wifi -NotePropertyValue ([pscustomobject]@{}) -Force
+    }
+    foreach ($k in @($w.Keys)) { $o.wifi | Add-Member -NotePropertyName $k -NotePropertyValue $w[$k] -Force }
+    [System.IO.File]::WriteAllText($ConfigPath, ($o | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($true)))
+}
+
+function Invoke-WifiMenu {
+    if (-not (Test-Path -LiteralPath $WifiScript)) {
+        Write-Host '  缺少 wifi-import.ps1，无法使用 WiFi 功能' -ForegroundColor Red
+        $null = Read-Line '  按回车返回菜单' ''
+        return
+    }
+    while ($true) {
+        Clear-Host
+        Write-Host ''
+        Write-Host '  WiFi 无线备份（相机与电脑连同一个家里 WiFi，无需插卡）' -ForegroundColor White
+        Write-Host '  需要 Nolan 插件已开启「无线文件共享」，且相机 WiFi 处于 STA（连家里路由器）模式。' -ForegroundColor DarkGray
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $WifiScript -Status
+        Write-Rule
+        Write-Host '  [1] 立即拉取一次新照片（手动测试 / 临时补一次）' -ForegroundColor White
+        Write-Host '  [2] 开启 WiFi 自动监听（开机自启 + 现在后台监听）' -ForegroundColor White
+        Write-Host '  [3] 关闭 WiFi 自动监听（移除自启并停止监听）' -ForegroundColor White
+        Write-Host '  [4] 指定 / 清除相机固定地址（默认自动扫描局域网）' -ForegroundColor White
+        Write-Host '  [5] 设置拉取范围（RAW / MP4）与轮询间隔' -ForegroundColor White
+        Write-Host '  [0] 返回主菜单' -ForegroundColor White
+        Write-Host ''
+        $c = Read-Line '  请选择' '0'
+        switch ($c) {
+            '1' {
+                Write-Host ''
+                & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $WifiScript -Once
+                $null = Read-Line '  按回车返回' ''
+            }
+            '2' {
+                Write-Host ''
+                & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $WifiScript -Install
+                $null = Read-Line '  按回车返回' ''
+            }
+            '3' {
+                Write-Host ''
+                & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $WifiScript -Uninstall
+                $null = Read-Line '  按回车返回' ''
+            }
+            '4' {
+                $u = Read-Line '  相机地址（如 http://192.168.1.66:8080），直接回车 = 恢复自动扫描' ''
+                $w = Read-WifiRaw
+                $w.camera_url = $u.Trim().TrimEnd('/')
+                if ($w.camera_url -match ':(\d+)$') { $w.port = [int]$Matches[1] }
+                Save-WifiRaw $w
+                Write-Host '  已保存。' -ForegroundColor Green
+                $null = Read-Line '  按回车继续' ''
+            }
+            '5' {
+                $w = Read-WifiRaw
+                $a = Read-Line ("  拉取 RAW(ARW)？当前 {0} (y/n)" -f $(if ($w.include_arw) { '开' } else { '关' })) $(if ($w.include_arw) { 'y' } else { 'n' })
+                $m = Read-Line ("  拉取视频 MP4？当前 {0} (y/n)" -f $(if ($w.include_mp4) { '开' } else { '关' })) $(if ($w.include_mp4) { 'y' } else { 'n' })
+                $p = Read-Line ("  后台轮询间隔秒数（当前 {0}，建议 30 以上）" -f $w.poll_seconds) ([string]$w.poll_seconds)
+                $w.include_arw = ($a -match '^[Yy]')
+                $w.include_mp4 = ($m -match '^[Yy]')
+                $sec = 30
+                if ([int]::TryParse($p, [ref]$sec) -and $sec -ge 10) { $w.poll_seconds = $sec }
+                Save-WifiRaw $w
+                Write-Host '  已保存（下次后台轮询生效）。' -ForegroundColor Green
+                $null = Read-Line '  按回车继续' ''
+            }
+            '0' { return }
+            default { }
+        }
+    }
 }
 
 # ---------------------------------------------------------------- 主流程
@@ -380,6 +468,7 @@ while ($true) {
             $null = Read-Line '  按回车返回菜单' ''
         }
         '6' { Invoke-Maintenance; $null = Read-Line '  按回车返回菜单' '' }
+        '7' { Invoke-WifiMenu }
         '0' { exit 0 }
         default { }
     }
