@@ -473,7 +473,7 @@ while ($true) {
         '8' {
             $ui = Join-Path $ScriptDir '设置.ps1'
             if (Test-Path -LiteralPath $ui) {
-                & powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $ui
+                & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ui
             } else {
                 Write-Host '  缺少 设置.ps1' -ForegroundColor Red
                 $null = Read-Line '  按回车返回菜单' ''
