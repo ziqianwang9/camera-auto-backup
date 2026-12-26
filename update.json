@@ -1,0 +1,22 @@
+﻿{
+  "name": "相机自动备份",
+  "repo": "camera-auto-backup",
+  "gitee": "princess-qian/camera-auto-backup",
+  "github": "ziqianwang9/camera-auto-backup",
+  "restart": "& \"$root\\setup-autostart.ps1\" -Install; & \"$root\\wifi-import.ps1\" -Install",
+  "keep": [
+    "config.json",
+    "_导入台账.csv",
+    "_导入总表.csv",
+    "_自动导入日志.txt",
+    "watch.log",
+    "watch-state.json",
+    "wifi.log",
+    "待处理照片"
+  ],
+  "stopProcess": [],
+  "stopCommandLine": [
+    "watch-camera.ps1",
+    "wifi-import.ps1"
+  ]
+}
