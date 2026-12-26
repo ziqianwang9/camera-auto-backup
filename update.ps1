@@ -10,7 +10,7 @@
 param([switch]$CheckOnly, [switch]$Yes)
 
 $ErrorActionPreference = "Stop"
-$ProgressPreference = "SilentlyContinue"
+$global:ProgressPreference = "SilentlyContinue"
 $root = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $cfgPath = Join-Path $root "update.json"
 if (-not (Test-Path -LiteralPath $cfgPath)) {
@@ -74,16 +74,29 @@ if (-not $Yes) {
     }
 }
 
-$zipUrl = if ($source -eq "Gitee") {
-    "https://gitee.com/{0}/repository/archive/{1}.zip" -f $cfg.gitee, $tag
-} else {
-    "https://github.com/{0}/archive/refs/tags/{1}.zip" -f $cfg.github, $tag
-}
+$urls = @()
+if ($cfg.gitee)  { $urls += "https://gitee.com/{0}/repository/archive/{1}.zip" -f $cfg.gitee, $tag }
+if ($cfg.github) { $urls += "https://github.com/{0}/archive/refs/tags/{1}.zip" -f $cfg.github, $tag }
 $tmpZip = Join-Path $env:TEMP ("wbupd_{0}_{1}.zip" -f $cfg.repo, $tag)
 $tmpDir = Join-Path $env:TEMP ("wbupd_{0}_{1}" -f $cfg.repo, $tag)
 try {
-    Write-Host "正在下载新版本…" -ForegroundColor DarkGray
-    Invoke-WebRequest -Uri $zipUrl -OutFile $tmpZip -TimeoutSec 120 -UseBasicParsing -ErrorAction Stop
+    $downloaded = $false
+    foreach ($u in $urls) {
+        $which = if ($u -match "github.com") { "GitHub" } else { "Gitee" }
+        try {
+            Write-Host ("正在下载新版本（{0}）…" -f $which) -ForegroundColor DarkGray
+            Invoke-WebRequest -Uri $u -OutFile $tmpZip -TimeoutSec 180 -UseBasicParsing -ErrorAction Stop
+            $head = [IO.File]::ReadAllBytes($tmpZip)
+            if ($head.Length -lt 2 -or $head[0] -ne 0x50 -or $head[1] -ne 0x4B) {
+                throw "返回的不是 zip 压缩包"
+            }
+            $downloaded = $true
+            break
+        } catch {
+            Write-Host ("  {0} 下载不可用，自动换另一个源…" -f $which) -ForegroundColor DarkGray
+        }
+    }
+    if (-not $downloaded) { throw "Gitee 与 GitHub 均无法下载版本包，请手动下载 ZIP 解压覆盖" }
     if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force }
     Expand-Archive -LiteralPath $tmpZip -DestinationPath $tmpDir -Force
     $srcRoot = $tmpDir
@@ -129,7 +142,7 @@ try {
         Copy-Item -LiteralPath $_.FullName -Destination $dst -Force -ErrorAction Stop
         $copied++
     }
-    Set-Content -LiteralPath $verFile -Value $tag -Encoding UTF8 -NoNewline
+    [IO.File]::WriteAllText($verFile, $tag, (New-Object System.Text.UTF8Encoding($false)))
 
     Write-Host ""
     Write-Host ("更新完成：覆盖 {0} 个程序文件，保护 {1} 个配置/数据文件。" -f $copied, $skipped) -ForegroundColor Green
