@@ -1,0 +1,18 @@
+﻿{
+  "Version": 2,
+  "Configured": false,
+  "SourceDrive": "",
+  "SourceLabel": "",
+  "DestinationRoot": "",
+  "Structure": "Year",
+  "EventName": "自动导入",
+  "LastUsed": "",
+  "wifi": {
+    "enabled": false,
+    "include_arw": true,
+    "include_mp4": true,
+    "poll_seconds": 30,
+    "camera_url": "",
+    "port": 8080
+  }
+}

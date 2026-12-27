@@ -74,6 +74,21 @@ if ($SelfTest) {
     exit 0
 }
 
+# 从 GitHub / Gitee 下载的源码包不含 config.json（隐私文件不入库）。
+# 首次打开时自动补一份空白模板，并走首次配置向导，再进主界面。
+$firstCfg = Read-CfgRaw
+if (-not $firstCfg -or -not $firstCfg.DestinationRoot -or
+    -not $firstCfg.PSObject.Properties['Configured'] -or $firstCfg.Configured -ne $true) {
+    if (-not (Test-Path -LiteralPath $ConfigPath)) {
+        $tpl = Join-Path $ScriptDir 'config.template.json'
+        if (Test-Path -LiteralPath $tpl) { Copy-Item -LiteralPath $tpl -Destination $ConfigPath -Force }
+    }
+    $menu = Join-Path $ScriptDir 'menu.ps1'
+    if (Test-Path -LiteralPath $menu) {
+        & $PsExe -NoProfile -ExecutionPolicy Bypass -File $menu -FirstRun
+    }
+}
+
 # ---------------------------------------------------------------- 图形界面
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing

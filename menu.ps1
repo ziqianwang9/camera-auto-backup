@@ -9,10 +9,13 @@
 .PARAMETER Reset
     把配置清空成「全新未配置」状态（发布给别人的时候用）。
     台账和已经备份的照片一律不动。
+
+.PARAMETER FirstRun
+    只执行首次配置向导，配完直接退出（供图形主界面在首次启动时调用）。
 #>
 
 [CmdletBinding()]
-param([switch]$Reset)
+param([switch]$Reset, [switch]$FirstRun)
 
 $ErrorActionPreference = 'Continue'
 
@@ -434,6 +437,13 @@ if ($Reset) {
 }
 
 $cfg = Get-Cfg
+if ($FirstRun) {
+    if ($cfg) { exit 0 }   # 已配置过，不必重复向导
+    Show-Header
+    $ok = Invoke-FirstRun
+    if (-not $ok) { Write-Host ''; exit 1 }
+    exit 0
+}
 if (-not $cfg) {
     Show-Header
     $ok = Invoke-FirstRun

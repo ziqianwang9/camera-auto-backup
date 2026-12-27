@@ -209,6 +209,15 @@ try { Remove-Item -LiteralPath `$MyInvocation.MyCommand.Path -Force -ErrorAction
 }
 
 if ($Install) {
+    # 从 GitHub / Gitee 下载的源码包不含 config.json（隐私文件不入库）。
+    # 缺配置时先从模板生成空白文件，再引导首次向导，避免误报「缺少文件，无法安装」。
+    if (-not (Test-Path -LiteralPath $ConfigPath)) {
+        $tpl = Join-Path $ScriptDir 'config.template.json'
+        if (Test-Path -LiteralPath $tpl) {
+            Copy-Item -LiteralPath $tpl -Destination $ConfigPath -Force
+            Write-Host '  已从模板生成 config.json（待首次配置）' -ForegroundColor DarkGray
+        }
+    }
     foreach ($f in @($VbsPath, $WatchPath, $ConfigPath)) {
         if (-not (Test-Path -LiteralPath $f)) {
             Write-Host ("  缺少文件，无法安装：{0}" -f $f) -ForegroundColor Red
@@ -216,13 +225,23 @@ if ($Install) {
         }
     }
 
+    $cfg = $null
     try {
         $cfg = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        if (-not $cfg.DestinationRoot) { throw 'DestinationRoot 为空' }
-        if (-not $cfg.PSObject.Properties['Configured'] -or $cfg.Configured -ne $true) { throw '还没完成首次配置' }
-    } catch {
-        Write-Host ('  config.json 有问题，先手动跑一次 import-camera.ps1 完成配置：' + $_.Exception.Message) -ForegroundColor Red
-        exit 1
+    } catch { }
+    if (-not $cfg -or -not $cfg.DestinationRoot -or
+        -not $cfg.PSObject.Properties['Configured'] -or $cfg.Configured -ne $true) {
+        $menu = Join-Path $ScriptDir 'menu.ps1'
+        if (Test-Path -LiteralPath $menu) {
+            Write-Host '  还没配置过备份位置，先走一次首次配置向导…' -ForegroundColor Yellow
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $menu -FirstRun
+            try { $cfg = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $cfg = $null }
+        }
+        if (-not $cfg -or -not $cfg.DestinationRoot -or
+            -not $cfg.PSObject.Properties['Configured'] -or $cfg.Configured -ne $true) {
+            Write-Host '  首次配置未完成，未安装自启动。可双击「启动.bat」再试一次。' -ForegroundColor Red
+            exit 1
+        }
     }
 
     # 备份位置必须在这台电脑上真实存在。
