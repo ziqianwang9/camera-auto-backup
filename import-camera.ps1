@@ -64,7 +64,9 @@ $SkipDirs = @('System Volume Information', '$RECYCLE.BIN', '.Trashes', '.Spotlig
 # 相机会自己重建，对归档毫无用处，每张卡白占 70MB。视频本身在 PRIVATE\M4ROOT\CLIP
 # 里，配套的 C0001M01.XML 也在同一层，删掉 AVF_INFO 不影响视频可用性。
 # 真要它，加 -AllFiles 整卡备份。
-$CameraDirs = @('DCIM', 'PRIVATE', 'ZVC', 'MISC')
+# ZVP 是 Nolan 插件目录：只收 DOUBLE 合成图（DE_*.JPG），
+# 里面的 filter_log.csv 由下面专门的滤镜日志合并逻辑处理，不重复平铺。
+$CameraDirs = @('DCIM', 'PRIVATE', 'ZVC', 'MISC', 'ZVP')
 
 # ---------------------------------------------------------------- 输出
 function Write-Step([string]$m) { Write-Host ''; Write-Host "== $m" -ForegroundColor Cyan }
@@ -103,6 +105,10 @@ function Get-FileList([string]$root, [switch]$CameraOnly) {
         if ($CameraOnly) {
             $top = ($rel -split '\\')[0]
             if ($CameraDirs -notcontains $top) { $foreign++; continue }
+            if ($top -eq 'ZVP' -and
+                ($rel -notmatch '^ZVP\\DOUBLE\\' -or $f.Extension -notmatch '^\.(jpg|jpeg|png|webp|arw|mp4)$')) {
+                $foreign++; continue
+            }
         }
         $out += [pscustomobject]@{ Rel = $rel; Full = $f.FullName; Size = [int64]$f.Length; Time = $f.LastWriteTime }
     }
